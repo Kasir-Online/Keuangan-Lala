@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rekap Keuangan Lalamove</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#f44336">
+
+<style>
+body{font-family:Arial;background:#f4f4f4;margin:0}
+nav{display:flex;background:#f44336}
+nav button{flex:1;padding:14px;border:none;background:#f44336;color:#fff;font-weight:bold}
+nav button.active{background:#e53935}
+.section{display:none;padding:15px}
+.section.active{display:block}
+.card{background:#fff;padding:15px;border-radius:14px;border:2px solid #2196f3;margin-bottom:15px}
+input,button{width:100%;padding:10px;margin:6px 0;box-sizing:border-box}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #ddd;padding:8px;text-align:center}
+th{background:#f44336;color:#fff}
+.btn{font-size:12px;padding:5px;border:none;border-radius:5px}
+.edit{background:#4caf50;color:#fff}
+.hapus{background:#f44336;color:#fff}
+</style>
+</head>
+<body>
+
+<nav>
+  <button class="active" onclick="show('masuk',this)">Pendapatan</button>
+  <button onclick="show('keluar',this)">Pengeluaran</button>
+  <button onclick="show('total',this)">Total</button>
+</nav>
+
+<div id="masuk" class="section active">
+  <h3>📥 Pendapatan</h3>
+  <div class="card">
+    <input type="date" id="tgl">
+    <input type="number" id="jumlahMasuk" placeholder="Jumlah">
+    <button onclick="tambahMasuk()">Tambah</button>
+  </div>
+  <table>
+    <tr><th>Tanggal</th><th>Hari</th><th>Jumlah</th><th>Aksi</th></tr>
+    <tbody id="dataMasuk"></tbody>
+  </table>
+</div>
+
+<div id="keluar" class="section">
+  <h3>📤 Pengeluaran</h3>
+  <div class="card">
+    <input type="text" id="ketKeluar" placeholder="Keterangan">
+    <input type="number" id="jumlahKeluar" placeholder="Jumlah">
+    <button onclick="tambahKeluar()">Tambah</button>
+  </div>
+  <table>
+    <tr><th>Keterangan</th><th>Jumlah</th><th>Aksi</th></tr>
+    <tbody id="dataKeluar"></tbody>
+  </table>
+</div>
+
+<div id="total" class="section">
+  <h3>💰 Total</h3>
+  <div class="card">
+    Pendapatan: Rp <span id="tm">0</span><br>
+    Pengeluaran: Rp <span id="tk">0</span><br><br>
+    Saldo: Rp <span id="saldo">0</span>
+  </div>
+</div>
+
+<script>
+const API="https://script.google.com/macros/s/AKfycbxnWi42rz-WKyLYuBAe00W1tbe_LtIpShBd9dhun1CVgoawxIsw59oZqXeuXbj_-Kle/exec";
+
+let masuk=JSON.parse(localStorage.getItem("masuk"))||[];
+let keluar=JSON.parse(localStorage.getItem("keluar"))||[];
+
+function uid(){
+  return Date.now().toString(36)+Math.random().toString(36).slice(2);
+}
+function tanggalIndo(t){
+  const d=new Date(t);
+  return d.getDate().toString().padStart(2,"0")+"/"+(d.getMonth()+1).toString().padStart(2,"0")+"/"+d.getFullYear();
+}
+function hariIndo(t){
+  return new Date(t).toLocaleDateString("id-ID",{weekday:"long"});
+}
+
+function sync(payload){
+  fetch(API,{method:"POST",mode:"no-cors",body:JSON.stringify(payload)});
+}
+
+function tambahMasuk(){
+  if(!tgl.value||!jumlahMasuk.value) return;
+  const id=uid();
+  sync({type:"masuk",action:"add",id,row:{id,tgl:tanggalIndo(tgl.value),hari:hariIndo(tgl.value),jumlah:jumlahMasuk.value}});
+  masuk.push({id,tgl:tgl.value,jumlah:+jumlahMasuk.value});
+  tgl.value="";jumlahMasuk.value="";render();
+}
+function editMasuk(i){
+  let j=prompt("Ubah jumlah",masuk[i].jumlah);
+  if(!j) return;
+  masuk[i].jumlah=+j;
+  sync({type:"masuk",action:"edit",id:masuk[i].id,row:{id:masuk[i].id,tgl:tanggalIndo(masuk[i].tgl),hari:hariIndo(masuk[i].tgl),jumlah:j}});
+  render();
+}
+function hapusMasuk(i){
+  if(!confirm("Hapus?")) return;
+  sync({type:"masuk",action:"delete",id:masuk[i].id});
+  masuk.splice(i,1);render();
+}
+
+function tambahKeluar(){
+  if(!ketKeluar.value||!jumlahKeluar.value) return;
+  const id=uid();
+  sync({type:"keluar",action:"add",id,row:{id,ket:ketKeluar.value,jumlah:jumlahKeluar.value}});
+  keluar.push({id,ket:ketKeluar.value,jumlah:+jumlahKeluar.value});
+  ketKeluar.value="";jumlahKeluar.value="";render();
+}
+function editKeluar(i){
+  let j=prompt("Ubah jumlah",keluar[i].jumlah);
+  if(!j) return;
+  keluar[i].jumlah=+j;
+  sync({type:"keluar",action:"edit",id:keluar[i].id,row:{id:keluar[i].id,ket:keluar[i].ket,jumlah:j}});
+  render();
+}
+function hapusKeluar(i){
+  if(!confirm("Hapus?")) return;
+  sync({type:"keluar",action:"delete",id:keluar[i].id});
+  keluar.splice(i,1);render();
+}
+
+function render(){
+  let tm=0,tk=0;
+  dataMasuk.innerHTML="";
+  dataKeluar.innerHTML="";
+  masuk.forEach((d,i)=>{
+    tm+=d.jumlah;
+    dataMasuk.innerHTML+=`<tr><td>${tanggalIndo(d.tgl)}</td><td>${hariIndo(d.tgl)}</td><td>${d.jumlah}</td><td>
+    <button class="btn edit" onclick="editMasuk(${i})">Edit</button>
+    <button class="btn hapus" onclick="hapusMasuk(${i})">Hapus</button></td></tr>`;
+  });
+  keluar.forEach((d,i)=>{
+    tk+=d.jumlah;
+    dataKeluar.innerHTML+=`<tr><td>${d.ket}</td><td>${d.jumlah}</td><td>
+    <button class="btn edit" onclick="editKeluar(${i})">Edit</button>
+    <button class="btn hapus" onclick="hapusKeluar(${i})">Hapus</button></td></tr>`;
+  });
+  tmSpan=tm;tkSpan=tk;
+  tmEl.innerText=tm;tkEl.innerText=tk;saldo.innerText=tm-tk;
+  localStorage.setItem("masuk",JSON.stringify(masuk));
+  localStorage.setItem("keluar",JSON.stringify(keluar));
+}
+
+function show(id,el){
+  document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+  el.classList.add("active");
+}
+
+const tmEl=document.getElementById("tm");
+const tkEl=document.getElementById("tk");
+
+render();
+</script>
+
+</body>
+</html>
